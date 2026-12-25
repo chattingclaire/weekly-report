@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>研究周报</title>
+<style>
+  :root { --bg: #f5f7f8; --card: #fff; --ink: #1d2b33; --soft: #5a6a73; --line: #d5dde1; --main: #1f5f7a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); color: var(--ink);
+         font: 16px/1.7 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif; }
+  main { width: min(420px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 28px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { margin: 0; color: var(--soft); }
+  .bar { height: 6px; margin-top: 16px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--main); }
+  form { display: grid; gap: 10px; margin-top: 16px; }
+  input, button { font: inherit; padding: 9px 12px; border-radius: 4px; border: 1px solid var(--line); width: 100%; }
+  button { background: var(--main); border-color: var(--main); color: #fff; cursor: pointer; }
+  input:focus-visible, button:focus-visible { outline: 3px solid #8fc1d4; outline-offset: 1px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>研究周报</h1>
+  <p id="msg" role="status">正在打开……</p>
+  <div class="bar" id="bar"><i id="fill"></i></div>
+  <form id="ask" hidden>
+    <label for="pass">访问口令</label>
+    <input id="pass" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="submit">打开</button>
+  </form>
+  <button id="retry" type="button" hidden style="margin-top:16px">重新打开</button>
+</main>
+<script>
+(() => {
+  const FILE = "./report.bin?v=83e75fba2b", SIZE = 1145770;
+  const $ = id => document.getElementById(id);
+  const ask = text => { $("msg").textContent = text; $("bar").hidden = true; $("ask").hidden = false; $("pass").focus(); };
+  $("ask").addEventListener("submit", e => { e.preventDefault(); const v = $("pass").value.trim(); if (v) location.search = "?k=" + encodeURIComponent(v); });
+  $("retry").addEventListener("click", () => location.reload());
+
+  async function download() {
+    const res = await fetch(FILE);
+    if (!res.ok) throw new Error("http " + res.status);
+    if (!res.body) return new Uint8Array(await res.arrayBuffer());
+    const reader = res.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      const pct = Math.min(100, Math.round(got / SIZE * 100));
+      $("fill").style.width = pct + "%"; $("msg").textContent = "正在打开……" + pct + "%";
+    }
+    const all = new Uint8Array(got);
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    return all;
+  }
+
+  async function start() {
+    const pass = new URLSearchParams(location.search).get("k");
+    if (!pass) return ask("这份周报需要访问口令，请用完整链接打开，或在下面输入口令。");
+    if (!window.crypto?.subtle || !window.DecompressionStream) {
+      $("bar").hidden = true; $("msg").textContent = "这个浏览器版本太旧，请换新版的 Chrome 或 Edge 打开。"; return;
+    }
+    let data;
+    try { data = await download(); }
+    catch { $("bar").hidden = true; $("msg").textContent = "网络没有连上，请再试一次。"; $("retry").hidden = false; return; }
+    let zipped;
+    try {
+      const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pass));
+      const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+      zipped = await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12));
+    } catch { return ask("口令不对，请检查链接是否完整，或重新输入。"); }
+    const html = await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    document.open(); document.write(html); document.close();
+  }
+  start();
+})();
+</script>
+</body>
+</html>
