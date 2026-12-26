@@ -39,7 +39,7 @@
 </main>
 <script>
 (() => {
-  const FILE = "./report.bin?v=83e75fba2b", SIZE = 1145770;
+  const FILE = "./report.bin?v=676dd964f5", SIZE = 1145809;
   const $ = id => document.getElementById(id);
   const ask = text => { $("msg").textContent = text; $("bar").hidden = true; $("ask").hidden = false; $("pass").focus(); };
   $("ask").addEventListener("submit", e => { e.preventDefault(); const v = $("pass").value.trim(); if (v) location.search = "?k=" + encodeURIComponent(v); });
